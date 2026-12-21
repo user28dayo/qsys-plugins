@@ -1,0 +1,13 @@
+# Only documentation is committed. Plugins (.qplugx) are attached to GitHub Releases.
+# Source (.qplug / .lua) is never committed here (it lives in the private development repository).
+*
+!.gitignore
+!*/
+!*.md
+!LICENSE
+!*.png
+!*.jpg
+!*.svg
+*.qplug
+*.qplugx
+*.lua

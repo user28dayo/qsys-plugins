@@ -1,0 +1,38 @@
+qsys-plugins Binary License
+
+Copyright (c) 2026 user28dayo. All rights reserved.
+
+This license applies to the plugin files (.qplugx) published in the GitHub
+Releases of this repository (the "Software"), unless a plugin's README states
+another license.
+
+1. Permission is granted, free of charge, to any person obtaining a copy of the
+   Software to use it, including in commercial installations and in systems
+   delivered to customers.
+
+2. You may redistribute unmodified copies of the Software, provided that this
+   license and the copyright notice above are included with every copy.
+
+3. You may not:
+   (a) modify, decrypt, decompile, or reverse engineer the Software, except to
+       the extent that applicable law expressly permits it;
+   (b) sell the Software by itself, or redistribute it under a different name.
+   Including the Software in a system or project you deliver is not selling it
+   by itself.
+
+4. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   COPYRIGHT HOLDER OR THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
+
+5. No maintenance, support, or response to issues is promised.
+
+6. Q-SYS is a trademark of QSC, LLC. Other product names are trademarks of their
+   respective owners. The Software is not made, endorsed, or supported by those
+   companies.
+
+A Japanese translation is provided in LICENSE.ja.md for reference. If the two
+differ, this English text prevails.
