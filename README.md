@@ -10,6 +10,14 @@ When something does not happen as expected, the log tells you what happened, whe
 
 ![Log Collector showing logs from several plugins](plugins/LogCollector/img/screen.png)
 
+## Try it
+
+1. [Install](#install) Log Collector and [Log Sender](plugins/LogSender/README.md), and place both in a design. No wiring is needed.
+2. Run it on a Core and wait 10 seconds.
+3. Press **Send** on Log Sender. `Hello, Log Collector!` appears in Log Collector.
+
+From there, wire any trigger in your design to Log Sender, or add the other plugins below.
+
 ## Why use these plugins
 
 - **Put them at the key points of your logic.** Small utilities here can also be built
@@ -21,6 +29,7 @@ When something does not happen as expected, the log tells you what happened, whe
   and saves them to files on the Core.
 - **Your own scripts can join.** The log format is public ([log format](docs/log-format.md)).
   A few lines of Lua send your script's logs to the same place.
+  Log Sender is open source, so you can read a working example.
 - **Same rules everywhere.** Every plugin has an Instance ID, the same screen layout, and
   documented behavior at the edges (what happens at startup, what happens to input that
   arrives while disabled).

@@ -40,7 +40,7 @@ end
 sendLog(6, "INIT", "started")
 ```
 
-This example shows the form only. The plugins in this repository also do the following, and your script should too:
+This example shows the form only. For a complete one, see the source of [Log Sender](../plugins/LogSender/LogSender.qplug) (MPL-2.0). The plugins in this repository also do the following, and your script should too:
 
 - **Do not send during the first 10 seconds after start.** Log Collector may not be ready yet. Queue the logs and send them after that.
 - **Do not send too fast.** The plugins send at most one log every 0.02 seconds (50 per second) from a queue.

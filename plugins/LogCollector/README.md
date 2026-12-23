@@ -8,7 +8,7 @@ Collects logs from plugins in the same Core without wiring, shows them in one li
 
 ## Features
 
-- **No wiring.** Every plugin in this repository sends its logs to Log Collector through Q-SYS Notifications. Your own scripts can send logs too ([log format](../../docs/log-format.md)).
+- **No wiring.** Every plugin in this repository sends its logs to Log Collector through Q-SYS Notifications. Your own scripts can send logs too ([log format](../../docs/log-format.md)). To send a message without Lua, use [Log Sender](../LogSender/README.md).
 - **One list in time order.** Lines are sorted by the time each plugin wrote them, with milliseconds when available.
 - **Files on the Core.** Lines are saved under `media/` in RFC 5424 (syslog) form. Two files are used in turn, so the size stays limited.
 - **Filter by severity.** Choose the lowest severity for the screen and for the file separately.
