@@ -1,0 +1,537 @@
+-- =============================================================================
+-- Plugin Name: Log Sender
+-- Description: Trigger を受けると、同じ番号の Message をログとして送る。
+--              LogCollector と一緒に置けば、Lua を書かずに好きな文をログに残せる。
+-- Author: user28dayo
+-- Version: 1.0.0
+-- Target Q-SYS Version: 10.5
+--
+-- [PROPERTIES]
+-- | Name          | Type    | Value | Description                                                              |
+-- |---------------|---------|-------|--------------------------------------------------------------------------|
+-- | Message Count | integer | 4     | Trigger / Message / Severity の組数（1〜MAX_MESSAGE_COUNT）              |
+-- | Instance ID   | string  | ID1   | 同じ部品を複数置くときに部品ごとに変える（ログの PROCID と表示名に出る） |
+--
+-- [REQUIRED CONTROLS / PINS]
+-- | Type    | Name                   | Direction | Description                                               |
+-- |---------|------------------------|-----------|-----------------------------------------------------------|
+-- | Trigger | Trigger（配列）        | Input     | 同じ番号の Message をログとして送る                       |
+-- | Text    | Message（配列・任意）  | Input     | 送る文（空なら送らず WARN を出す）                        |
+-- | Text    | Severity（配列・任意） | Input     | 重大度。DEBUG / INFO / NOTICE / WARN / ERR（空なら INFO） |
+-- | Text    | logout（任意）         | Output    | RFC 5424 形式のログ出力ピン                               |
+--
+-- [DEPENDENCIES]
+-- | Type            | Name | Description                       |
+-- |-----------------|------|-----------------------------------|
+-- | Named Component | なし | 外部 Named Component への依存なし |
+--
+-- プラグイン固有の定義:
+--   * Message と Severity は Trigger を受けたときに読む。変えただけでは送らない
+--   * 起動時に、空の Severity へ DEFAULT_SEVERITY、空の 1 組目の Message へ SAMPLE_MESSAGE_1 を入れる
+--   * 送ったログの MSGID は NOTE。1024 バイトより長い文は切り詰める（[LOGGING] の決まり）
+--   * ログは配線なしでも Notifications（user28dayo.log.v1）で LogCollector に届く。logout ピンにも同じ行を出す
+-- =============================================================================
+
+--[[ BEGIN INCLUDE info.lua ]]
+-- Name と Id の行末にコメントを書かない（build_release.py が行単位で照合する）
+PluginInfo = {
+  Name = "28dayoX Public~Log Sender",
+  Version = "1.0.0",
+  BuildVersion = "1.0.0.0",
+  Id = "781a383a-eb06-4f56-bb1b-d2527673e8cf",
+  Author = "user28dayo",
+  Description = "Sends your own messages to Log Collector when a trigger arrives"
+}
+--[[ END INCLUDE info.lua ]]
+
+--[[ BEGIN INCLUDE ../../plugins/LogSender/config.lua ]]
+-- =============================================================================
+-- [CONFIGURATION VARIABLES]
+-- GetProperties・GetControls・実行時ロジックのすべてから使えるよう、if Controls の外に置く
+-- =============================================================================
+local APP_NAME              = "LogSender" -- ログの app 名（shared/logging.lua が使う）
+local MAX_MESSAGE_COUNT     = 16          -- Message Count の上限（組）
+local DEFAULT_MESSAGE_COUNT = 4           -- Message Count の初期値（組）
+local DEFAULT_SEVERITY      = "INFO"      -- Severity の既定値（起動時に空なら入れる。動作中に空・一覧にない値なら代わりに使う）
+local SAMPLE_MESSAGE_1      = "Hello, Log Collector!" -- 1 組目の Message が空のときに起動時に入れる文（置いてすぐ試せるように）
+local SEVERITY_CHOICES      = { "DEBUG", "INFO", "NOTICE", "WARN", "ERR" } -- Severity の選択肢（LOG_SEV の名前）
+--[[ END INCLUDE ../../plugins/LogSender/config.lua ]]
+
+--[[ BEGIN INCLUDE ../../shared/instance_id.lua ]]
+-- =============================================================================
+-- [INSTANCE ID]（ログ共通仕様 5.1。shared/instance_id.lua を取り込む。部品では変えない）
+-- GetPrettyName と実行時のログの両方から使うため、if Controls の外に置く（plugin.lua で取り込む）
+-- =============================================================================
+local INSTANCE_ID_DEFAULT   = "ID1"     -- Instance ID の初期値。空・"-" もこれとみなす
+local INSTANCE_ID_MAX_CHARS = 128       -- Instance ID の最大文字数（RFC 5424 の PROCID）
+
+--- Instance ID を、ログの PROCID に使える形にする
+--- 半角の印字可能文字（空白なし）だけを残し、それ以外は 1 文字ごとに "_" に換える
+--- @param raw any プロパティの値
+--- @return string 使う Instance ID
+--- @return boolean 置き換え・切り詰めをしたか
+local function normalizeInstanceId(raw)
+  raw = (type(raw) == "string") and raw or ""
+  if raw == "" or raw == "-" then return INSTANCE_ID_DEFAULT, false end
+  -- UTF-8 の 1 文字（先頭のバイト + 続きのバイト）ごとに見る
+  local id = raw:gsub("[\0-\127\194-\244][\128-\191]*", function(ch)
+    local b = ch:byte()
+    if #ch == 1 and b >= 0x21 and b <= 0x7E then return ch end
+    return "_"
+  end)
+  id = id:gsub("[\128-\255]", "_") -- UTF-8 として正しくないバイトの残り
+  if #id > INSTANCE_ID_MAX_CHARS then id = id:sub(1, INSTANCE_ID_MAX_CHARS) end
+  return id, id ~= raw
+end
+
+--- プロパティから Instance ID を取得する
+--- @param props table プロパティ
+--- @return string
+local function instanceIdOf(props)
+  local id = normalizeInstanceId(props["Instance ID"] and props["Instance ID"].Value)
+  return id
+end
+--[[ END INCLUDE ../../shared/instance_id.lua ]]
+
+-- プラグイン本体の色
+function GetColor(props)
+  return { 90, 90, 110 } -- 分類の色（プラグイン仕様_画面 3 章）。UCI・ログ
+end
+
+-- デザインにドラッグしたときの表示名
+function GetPrettyName(props)
+  return "Log Sender v" .. PluginInfo.Version .. " [" .. instanceIdOf(props) .. "]"
+end
+
+-- ユーザー設定プロパティ（構成を決める値。動作中は変えない）
+function GetProperties()
+  local props = {}
+  --[[ BEGIN INCLUDE ../../plugins/LogSender/properties.lua ]]
+  table.insert(props, { Name = "Message Count", Type = "integer", Min = 1, Max = MAX_MESSAGE_COUNT, Value = DEFAULT_MESSAGE_COUNT })
+  table.insert(props, { Name = "Instance ID", Type = "string", Value = INSTANCE_ID_DEFAULT })
+  --[[ END INCLUDE ../../plugins/LogSender/properties.lua ]]
+  return props
+end
+
+--- メッセージの組数をプロパティから取得する
+--- @param props table プロパティ
+--- @return number
+local function messageCountOf(props)
+  return props["Message Count"].Value
+end
+
+-- コントロール定義
+function GetControls(props)
+  local ctrls = {}
+  --[[ BEGIN INCLUDE ../../plugins/LogSender/controls.lua ]]
+  local n = messageCountOf(props)
+  
+  table.insert(ctrls, { Name = "Trigger", ControlType = "Button", ButtonType = "Trigger", Count = n, UserPin = true, PinStyle = "Input" })
+  table.insert(ctrls, { Name = "Message", ControlType = "Text", Count = n, UserPin = true, PinStyle = "Input" })
+  table.insert(ctrls, { Name = "Severity", ControlType = "Text", Count = n, UserPin = true, PinStyle = "Input" })
+  table.insert(ctrls, { Name = "logout", ControlType = "Indicator", IndicatorType = "Text", Count = 1, UserPin = true, PinStyle = "Output" })
+  --[[ END INCLUDE ../../plugins/LogSender/controls.lua ]]
+  return ctrls
+end
+
+-- UI レイアウト
+function GetControlLayout(props)
+  local layout = {}
+  local graphics = {}
+  --[[ BEGIN INCLUDE ../../plugins/LogSender/layout.lua ]]
+  local W, H, LBL = 200, 20, 100
+  local SEND_W, SEV_W, MSG_W = 40, 80, 300 -- 1 行に並べる Trigger・Severity・Message の幅
+  local NUM_W = 20                         -- 行の番号の幅
+  local ROW_W = NUM_W + 10 + SEND_W + 10 + SEV_W + 10 + MSG_W
+  local y = 10
+  local n = messageCountOf(props)
+  
+  local function label(text, xpos, ypos, w, align)
+    table.insert(graphics, { Type = "Label", Text = text, Position = { xpos, ypos }, Size = { w, H }, FontSize = 10, HTextAlign = align })
+  end
+  -- 配列コントロールのレイアウト名（Count が 1 のときは番号なし、2 以上は "名前 i"）
+  local function arrName(base, i)
+    return (n == 1) and base or (base .. " " .. i)
+  end
+  
+  -- 並びは 状態 → 操作 → 設定 → 詳細 → logout → 作者（プラグイン仕様_画面 1 章）。状態・設定・詳細はない
+  table.insert(graphics, { Type = "Header", Text = "Send a log", Position = { 10, y }, Size = { ROW_W, H }, FontSize = 12, HTextAlign = "Left" })
+  y = y + H + 4
+  
+  local sendX = 10 + NUM_W + 10
+  local sevX = sendX + SEND_W + 10
+  local msgX = sevX + SEV_W + 10
+  label("Send", sendX, y, SEND_W, "Center")
+  label("Severity", sevX, y, SEV_W, "Center")
+  label("Message", msgX, y, MSG_W, "Left")
+  y = y + H + 4
+  for i = 1, n do
+    label(tostring(i), 10, y, NUM_W, "Right")
+    layout[arrName("Trigger", i)] = { PrettyName = "Trigger~" .. i, Style = "Button", Position = { sendX, y }, Size = { SEND_W, H } }
+    layout[arrName("Severity", i)] = { PrettyName = "Severity~" .. i, Style = "ComboBox", Position = { sevX, y }, Size = { SEV_W, H } }
+    layout[arrName("Message", i)] = { PrettyName = "Message~" .. i, Style = "Text", Position = { msgX, y }, Size = { MSG_W, H } }
+    y = y + H + 4
+  end
+  
+  y = y + 6
+  label("Log Out", 10, y, LBL, "Right")
+  layout["logout"] = { PrettyName = "Log Out", Style = "Text", Position = { LBL + 20, y }, Size = { W, H } }
+  --[[ END INCLUDE ../../plugins/LogSender/layout.lua ]]
+
+  -- 作者表記（UI の一番下に小さく出す）
+  local bottom = 0
+  for _, g in ipairs(graphics) do bottom = math.max(bottom, g.Position[2] + g.Size[2]) end
+  for _, c in pairs(layout) do bottom = math.max(bottom, c.Position[2] + c.Size[2]) end
+  table.insert(graphics, { Type = "Label", Text = PluginInfo.Author, Position = { 10, bottom + 4 }, Size = { 200, 12 }, FontSize = 8, HTextAlign = "Left" })
+
+  return layout, graphics
+end
+
+-- ここから実行時ロジック（Emulate / Core 上でのみ動く）
+if Controls then
+
+--[[ BEGIN INCLUDE ../../shared/logging.lua ]]
+-- =============================================================================
+-- [LOGGING]（ログ共通仕様 1.0。docs/spec/プラグイン設計書_ログ.md）
+-- shared/logging.lua を取り込む。部品では変えない。APP_NAME は部品の config.lua に置く（取り込む前に定義済み）
+-- =============================================================================
+local LOGGING_VERSION       = "2.0.2"             -- この [LOGGING] の版
+local LOG_CHANNEL           = "user28dayo.log.v1" -- Notifications のチャンネル名（4 章）
+local LOG_FORMAT_VERSION    = 1                   -- 送る表の形式の版（5.5 の v）
+local FACILITY_LOCAL0       = 16                  -- syslog の Facility（local0）
+local LOG_SEND_INTERVAL_SEC = 0.02                -- 送り出しの間隔（秒。5.3）
+local LOG_QUEUE_MAX         = 1000                -- 待ちの上限（件。5.3）
+local LOG_BOOT_HOLD_SEC     = 10                  -- 起動から送り出しを止める時間（秒。5.4）
+local LOG_DROP_REPORT_SEC   = 10                  -- 捨て始めてから LOGDROP を出す間隔（秒。5.3）
+local LOG_MSG_MAX_BYTES     = 1024                -- 本文の最大長（バイト。5.2）
+local LOG_MSGID_MAX_CHARS   = 32                  -- MSGID の最大文字数（RFC 5424）
+
+local LOG_SEV = {
+    EMERG  = 0,
+    ALERT  = 1,
+    CRIT   = 2,
+    ERR    = 3,
+    WARN   = 4,
+    NOTICE = 5,
+    INFO   = 6,
+    DEBUG  = 7
+}
+
+-- Debug Output 表示用の深刻度名（LOG_SEV の逆引き）
+local SEV_LABEL = {}
+for name, num in pairs(LOG_SEV) do SEV_LABEL[num] = name end
+
+local logInstanceId, logIdChanged = normalizeInstanceId(Properties["Instance ID"].Value)
+local logBootT = Timer.Now()
+
+-- 待ち（5.3）: 重大度ごとの列。logLists[sev] = { first, last, items }
+local logLists = {}
+for sev = 0, 7 do logLists[sev] = { first = 1, last = 0, items = {} } end
+local logQueued = 0          -- 待ちの件数
+local logSeq = 0             -- 送るときに振る連番（5.6）
+local logDropBySev = {}      -- 前回の LOGDROP からの、重大度ごとの捨てた件数
+local logDropTotal = 0       -- 前回の LOGDROP からの、捨てた件数
+local logPubFail = 0         -- 前回の LOGDROP からの、Publish の失敗件数
+local logDropStart = nil     -- 捨て始めた Timer.Now()
+local logTickPending = false -- 次の送り出しを予約済みか
+local logLastSendT = -1e9    -- 最後に送った Timer.Now()（同じ行が続いたときは、行を書く予定の時刻）
+local logLastLine = nil      -- 最後に logout ピンへ書いた行
+
+--- 列の末尾に 1 件入れる
+--- @param l table 列
+--- @param item table ログ 1 件
+local function logListPush(l, item)
+    l.last = l.last + 1
+    l.items[l.last] = item
+end
+
+--- 列の先頭（いちばん古いもの）を外す
+--- @param l table 列
+local function logListPop(l)
+    l.items[l.first] = nil
+    l.first = l.first + 1
+end
+
+--- 列が空か
+--- @param l table 列
+--- @return boolean
+local function logListEmpty(l)
+    return l.first > l.last
+end
+
+--- 待ちがある列のうち、一番低い（数値が大きい）重大度
+--- @return number|nil
+local function logLowestQueuedSev()
+    for sev = 7, 0, -1 do
+        if not logListEmpty(logLists[sev]) then return sev end
+    end
+end
+
+--- 次に送る列: 待ちがある列のうち一番高い重大度（同じ重大度の中は出した順。9 章 AG）
+--- @return table|nil
+local function logNextList()
+    for sev = 0, 7 do
+        if not logListEmpty(logLists[sev]) then return logLists[sev] end
+    end
+end
+
+--- 捨てた 1 件を数える
+--- @param sev number 捨てた行の重大度
+local function logCountDrop(sev)
+    logDropBySev[sev] = (logDropBySev[sev] or 0) + 1
+    logDropTotal = logDropTotal + 1
+    logDropStart = logDropStart or Timer.Now()
+end
+
+--- LOGDROP を出す時期か（捨て始めてから 10 秒ごと、または待ちを出し終えたとき）
+--- @return boolean
+local function logDropDue()
+    if logDropTotal == 0 and logPubFail == 0 then return false end
+    return logQueued == 0 or (logDropStart ~= nil and Timer.Now() - logDropStart >= LOG_DROP_REPORT_SEC)
+end
+
+--- LOGDROP の 1 行を作る（待ちには入れず、送る番が来たときに作る）
+--- @return table ログ 1 件
+local function logMakeDropItem()
+    local parts = {}
+    for sev = 7, 0, -1 do
+        if logDropBySev[sev] then parts[#parts + 1] = SEV_LABEL[sev] .. " " .. logDropBySev[sev] end
+    end
+    local msg = string.format("%d 件を捨てました（%s）、Publish の失敗 %d 件",
+        logDropTotal, (#parts > 0) and table.concat(parts, " / ") or "なし", logPubFail)
+    return { sev = LOG_SEV.WARN, msgid = "LOGDROP", msg = msg,
+             ts = os.date("!%Y-%m-%dT%H:%M:%SZ"), t = Timer.Now() }
+end
+
+--- 制御文字を表記に置き換える（CR / LF / TAB は \r \n \t、ほかは \xHH）
+--- @param s string 対象文字列
+--- @return string
+local function logEscape(s)
+    return (s:gsub("%c", function(c)
+        if c == "\r" then return "\\r" end
+        if c == "\n" then return "\\n" end
+        if c == "\t" then return "\\t" end
+        return string.format("\\x%02X", c:byte())
+    end))
+end
+
+--- UTF-8 の文字の途中で切らずに、maxBytes バイト以内に切り詰める
+--- @param s string 対象文字列
+--- @param maxBytes number 最大のバイト数
+--- @return string
+local function logClipUtf8(s, maxBytes)
+    if #s <= maxBytes then return s end
+    local cut = maxBytes
+    -- 切る位置の次のバイトが続きのバイト（0x80〜0xBF）なら、文字の先頭まで戻る
+    while cut > 0 do
+        local b = s:byte(cut + 1)
+        if b < 0x80 or b >= 0xC0 then break end
+        cut = cut - 1
+    end
+    return s:sub(1, cut)
+end
+
+local logSchedule -- 前方宣言
+
+--- 待ちから 1 件送る（Publish と logout ピン。5.3、5.3.1）
+--- @param immediate boolean logMessage から直接呼んだとき true
+local function logSendOne(immediate)
+    local item, list, isDrop
+    if logDropDue() then
+        item, isDrop = logMakeDropItem(), true
+    else
+        list = logNextList()
+        if not list then return end
+        item = list.items[list.first]
+    end
+    local seq = (logSeq % 2147483647) + 1
+    local data = {
+        v = LOG_FORMAT_VERSION, app = APP_NAME, id = logInstanceId, ver = PluginInfo.Version,
+        ts = item.ts, t = item.t, seq = seq,
+        sev = item.sev, msgid = item.msgid, msg = item.msg, tc = item.tc, data = item.data
+    }
+    local ok = pcall(Notifications.Publish, LOG_CHANNEL, data)
+    if not ok and immediate then
+        return -- 購読処理の中から呼ばれた。ピンにも書かずに待ちに残し、タイマーで送り直す（5.3.1）
+    end
+    logSeq = seq
+    if isDrop then
+        print(string.format("[WARN] LOGDROP: %s", item.msg))
+        logDropBySev, logDropTotal, logDropStart = {}, 0, nil
+        logPubFail = ok and 0 or 1 -- LOGDROP 自身の失敗は次の LOGDROP で知らせる
+    else
+        if not ok then logPubFail = logPubFail + 1 end
+        logListPop(list)
+        logQueued = logQueued - 1
+    end
+    logLastSendT = Timer.Now()
+    local line = string.format("<%d>1 %s qsys %s %s %s - %s",
+        FACILITY_LOCAL0 * 8 + item.sev, item.ts, APP_NAME, logInstanceId, item.msgid, item.msg)
+    if line == logLastLine then
+        -- 同じ値を書いても後段に届かず、空文字と同じ瞬間に書いても届かないため、
+        -- 空文字を書いて行は 0.02 秒後に書く。次の 1 件はそこから 0.02 秒あける
+        Controls.logout.String = ""
+        Timer.CallAfter(function() Controls.logout.String = line end, LOG_SEND_INTERVAL_SEC)
+        logLastSendT = logLastSendT + LOG_SEND_INTERVAL_SEC
+    else
+        Controls.logout.String = line
+    end
+    logLastLine = line
+end
+
+--- 予約した送り出し（0.02 秒おき。起動から 10 秒は止める）
+local function logTick()
+    logTickPending = false
+    local elapsed = Timer.Now() - logBootT
+    if elapsed < LOG_BOOT_HOLD_SEC then
+        -- 起動直後の CallAfter は早く動くので確かめ直す（5.4）。小数の誤差でごく小さい待ちを
+        -- 予約し続けないよう、下の送り出しの間隔と同じく 0.001 秒を下限にする
+        logSchedule(math.max(LOG_BOOT_HOLD_SEC - elapsed, 0.001))
+        return
+    end
+    local wait = LOG_SEND_INTERVAL_SEC - (Timer.Now() - logLastSendT)
+    if wait > 0.001 then
+        logSchedule(wait) -- 予定より早く動いたときは、残りを待つ
+        return
+    end
+    logSendOne(false)
+    if logQueued > 0 or logDropDue() then logSchedule(LOG_SEND_INTERVAL_SEC) end
+end
+
+--- 次の送り出しを予約する（予約済みなら何もしない）
+--- @param sec number 何秒後か
+logSchedule = function(sec)
+    if logTickPending then return end
+    logTickPending = true
+    Timer.CallAfter(logTick, sec)
+end
+
+--- ログを Debug Output に出し、待ちに入れる（Notifications と logout ピンへは 0.02 秒おきに送る）
+--- 重大度では絞らない（5.2）
+--- @param severity number RFC 5424 深刻度 (0..7)
+--- @param msgid string メッセージ識別子（大文字英字）
+--- @param msg string ログメッセージ本文
+--- @param extra table|nil 任意の項目 { tc = SMPTE のタイムコード, data = その他の表 }（5.5）
+local function logMessage(severity, msgid, msg, extra)
+    severity = math.tointeger(severity) or LOG_SEV.INFO
+    if severity < 0 or severity > 7 then severity = LOG_SEV.INFO end
+    if type(msgid) == "string" and msgid ~= "" then
+        msgid = msgid:gsub("[^\33-\126]", "_"):sub(1, LOG_MSGID_MAX_CHARS)
+    else
+        msgid = "-"
+    end
+    msg = logClipUtf8(logEscape(tostring(msg or "")), LOG_MSG_MAX_BYTES)
+    local now = Timer.Now()
+    local item = { sev = severity, msgid = msgid, msg = msg,
+                   ts = os.date("!%Y-%m-%dT%H:%M:%SZ"), t = now,
+                   tc = extra and extra.tc, data = extra and extra.data }
+
+    print(string.format("[%s] %s: %s", SEV_LABEL[severity], msgid, msg))
+
+    if logQueued >= LOG_QUEUE_MAX then
+        -- 満杯: 低い重大度の古いものから捨てる（5.3、9 章 AA）
+        local low = logLowestQueuedSev()
+        if severity > low then
+            logCountDrop(severity) -- 来た 1 件のほうが低い
+            return
+        end
+        logListPop(logLists[low])
+        logQueued = logQueued - 1
+        logCountDrop(low)
+    end
+    logListPush(logLists[severity], item)
+    logQueued = logQueued + 1
+
+    local sinceLast = now - logLastSendT
+    if not logTickPending and logQueued == 1 and now - logBootT >= LOG_BOOT_HOLD_SEC
+        and sinceLast >= LOG_SEND_INTERVAL_SEC then
+        logSendOne(true) -- 前回から 0.02 秒以上たっていれば、すぐ送る
+        if logQueued > 0 or logDropDue() then logSchedule(LOG_SEND_INTERVAL_SEC) end
+    else
+        logSchedule(math.max(LOG_SEND_INTERVAL_SEC - sinceLast, 0.001))
+    end
+end
+
+if logIdChanged then
+    logMessage(LOG_SEV.WARN, "CONFIG", string.format("Instance ID \"%s\" に使えない文字があるため \"%s\" にしました",
+        tostring(Properties["Instance ID"].Value), logInstanceId))
+end
+--[[ END INCLUDE ../../shared/logging.lua ]]
+
+--[[ BEGIN INCLUDE ../../plugins/LogSender/runtime.lua ]]
+-- =============================================================================
+-- [CONTROL BINDINGS]
+-- =============================================================================
+
+--- コントロールを配列として扱えるようにする（Count = 1 のときは単体で渡されるため）
+--- @param ctl any Controls.xxx
+--- @return table コントロールの配列
+local function toArray(ctl)
+    if type(ctl) == "table" then return ctl end
+    return { ctl }
+end
+
+local triggers = toArray(Controls.Trigger)
+local messages = toArray(Controls.Message)
+local severities = toArray(Controls.Severity)
+
+-- =============================================================================
+-- [FUNCTIONS]
+-- =============================================================================
+
+--- 選んだ重大度の数値を求める（空なら DEFAULT_SEVERITY。一覧にない値なら WARN を出して DEFAULT_SEVERITY）
+--- @param index number 組の番号
+--- @return number LOG_SEV の値
+local function resolveSeverity(index)
+    local name = severities[index].String
+    if name == "" then return LOG_SEV[DEFAULT_SEVERITY] end
+    for _, choice in ipairs(SEVERITY_CHOICES) do
+        if name == choice then return LOG_SEV[name] end
+    end
+    logMessage(LOG_SEV.WARN, "CONFIG", string.format("Severity %d の値 \"%s\" が一覧にないため %s を使う", index, name, DEFAULT_SEVERITY))
+    return LOG_SEV[DEFAULT_SEVERITY]
+end
+
+--- 同じ番号の Message を、選んだ重大度のログとして送る（値は使うたびにピンから読む）
+--- @param index number 組の番号
+local function sendMessage(index)
+    local text = messages[index].String
+    if text == "" then
+        logMessage(LOG_SEV.WARN, "IGNORE", string.format("Message %d が空のため送信しない", index))
+        return
+    end
+    logMessage(resolveSeverity(index), "NOTE", text)
+end
+
+-- =============================================================================
+-- [EVENT HANDLERS]
+-- =============================================================================
+
+--- トリガーを受けたら、同じ番号の Message をログに送る
+for i = 1, #triggers do
+    triggers[i].EventHandler = function()
+        sendMessage(i)
+    end
+end
+
+-- =============================================================================
+-- [INITIALIZATION]
+-- =============================================================================
+logMessage(LOG_SEV.INFO, "INIT", string.format("起動（メッセージ %d 組）", #triggers))
+
+-- 空の設定欄に初期値を入れる（値が入っている欄は変えない）
+for i = 1, #severities do
+    severities[i].Choices = SEVERITY_CHOICES
+    if severities[i].String == "" then severities[i].String = DEFAULT_SEVERITY end
+end
+if messages[1].String == "" then messages[1].String = SAMPLE_MESSAGE_1 end
+--[[ END INCLUDE ../../plugins/LogSender/runtime.lua ]]
+
+end -- if Controls
+
+-- =============================================================================
+-- Copyright (c) 2026 user28dayo
+-- This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+-- If a copy of the MPL was not distributed with this file,
+-- You can obtain one at https://mozilla.org/MPL/2.0/.
+-- =============================================================================

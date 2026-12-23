@@ -31,6 +31,7 @@
 | プラグイン | 分類 | 概要 |
 |---|---|---|
 | [Log Collector](plugins/LogCollector/README.ja.md) | ログ | 部品のログを配線なしで集め、時刻の順に出し、Core の中のファイルに残す |
+| [Log Sender](plugins/LogSender/README.ja.md) | ログ | トリガーで好きな文を Log Collector に送る。ソースも公開（MPL-2.0） |
 | [Trigger Gate](plugins/TriggerGate/README.ja.md) | トリガー | Enable が ON のあいだだけトリガーを通す |
 | [Trigger Make](plugins/TriggerMake/README.ja.md) | トリガー | トリガーを受けると、決めた時間だけ Output を ON にする（ワンショット） |
 | [Recurring Trigger Generator](plugins/RecurringTriggerGenerator/README.ja.md) | トリガー | ON のあいだ、決めた間隔でトリガーを出し続ける |
@@ -65,7 +66,7 @@ Q-SYS Designer 10.5 向けに作っています。ログの本文と一部の状
 
 ## ライセンス
 
-商用の設備を含め、無償で使えます。改変しない複製は、ライセンスを付けて再配布できます。保証はなく、サポートも約束しません。詳しくは [LICENSE](LICENSE)（参考訳 [LICENSE.ja.md](LICENSE.ja.md)）。
+商用の設備を含め、無償で使えます。改変しない複製は、ライセンスを付けて再配布できます。保証はなく、サポートも約束しません。詳しくは [LICENSE](LICENSE)（参考訳 [LICENSE.ja.md](LICENSE.ja.md)）。Log Sender だけは、ソースを [MPL-2.0](plugins/LogSender/LICENSE) で公開しています。
 
 作者: user28dayo
 

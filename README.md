@@ -33,6 +33,7 @@ When something does not happen as expected, the log tells you what happened, whe
 | Plugin | Category | Summary |
 |---|---|---|
 | [Log Collector](plugins/LogCollector/README.md) | Logging | Collects logs from plugins without wiring, shows them in time order, and saves them to files on the Core |
+| [Log Sender](plugins/LogSender/README.md) | Logging | Sends your own messages to Log Collector on a trigger. Open source (MPL-2.0) |
 | [Trigger Gate](plugins/TriggerGate/README.md) | Trigger | Passes triggers only while Enable is ON |
 | [Trigger Make](plugins/TriggerMake/README.md) | Trigger | One-shot: Output ON for a set time when a trigger arrives |
 | [Recurring Trigger Generator](plugins/RecurringTriggerGenerator/README.md) | Trigger | Fires a trigger at a set interval while enabled |
@@ -68,7 +69,7 @@ Bug reports and questions are welcome in [Issues](../../issues). There is no gua
 
 ## License
 
-Free to use, including in commercial installations. Unmodified copies may be redistributed with the license. No warranty and no promise of support. See [LICENSE](LICENSE).
+Free to use, including in commercial installations. Unmodified copies may be redistributed with the license. No warranty and no promise of support. See [LICENSE](LICENSE). Log Sender is the exception: its source is open under [MPL-2.0](plugins/LogSender/LICENSE).
 
 Author: user28dayo.
 

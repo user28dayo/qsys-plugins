@@ -1,5 +1,5 @@
 # Only documentation is committed. Plugins (.qplugx) are attached to GitHub Releases.
-# Source (.qplug / .lua) is never committed here (it lives in the private development repository).
+# Source (.qplug / .lua) is not committed here, except plugins released under MPL-2.0 (listed at the end).
 *
 !.gitignore
 !*/
@@ -11,3 +11,4 @@
 *.qplug
 *.qplugx
 *.lua
+!plugins/LogSender/LogSender.qplug
