@@ -45,6 +45,9 @@
 | [Trigger Make](plugins/TriggerMake/README.ja.md) | トリガー | トリガーを受けると、決めた時間だけ Output を ON にする（ワンショット） |
 | [Recurring Trigger Generator](plugins/RecurringTriggerGenerator/README.ja.md) | トリガー | ON のあいだ、決めた間隔でトリガーを出し続ける |
 | [Debounce Filter](plugins/DebounceFilter/README.ja.md) | トリガー | トグルの入力のチャタリングを取り除く |
+| [SMPTE Cue Start](plugins/SMPTE_CueStart/README.ja.md) | タイムコード | トリガーごとに決めた時刻から LTC Generator を始める。待機・開始・一時停止・停止もできる |
+| [SMPTE Multi Time Trigger](plugins/SMPTE_MultiTimeTrigger/README.ja.md) | タイムコード | LTC の時刻が決めた時刻を通過したときに、それぞれのトリガーを 1 回だけ出す |
+| [PreShow SMPTE Calculator](plugins/PreShow_SMPTE_Calculator/README.ja.md) | タイムコード | 本番の何分前から回すかを入れると、LTC の開始時刻を計算する |
 | [Value Text Mapper](plugins/ValueTextMapper/README.ja.md) | 文字 | 値の対応表で最初に一致した組の文字を出す |
 | [Latest Text Forwarder](plugins/LatestTextForwarder/README.ja.md) | 文字 | 5 つの文字の入力のうち最新のものを 1 つの出力へ送る |
 | [Layer Controller](plugins/layer_controller/README.ja.md) | UCI | UCI のレイヤーをタブのように切り替える |
@@ -53,9 +56,9 @@
 
 ## これから
 
-最初の公開は、ログの中心と小さな部品です。
+今あるのは、ログの中心と小さな部品、タイムコードでのタイミングの部品です。
 これからショーコントロールの方向へ広げ、新しいプラグインも同じログに加えていく予定です
-（タイムコードでのタイミング、再生機器、Core どうしのやりとり）。時期は決めていません。
+（再生機器、Core どうしのやりとり）。時期は決めていません。
 
 ## 入れ方
 

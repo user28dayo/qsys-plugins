@@ -47,6 +47,9 @@ From there, wire any trigger in your design to Log Sender, or add the other plug
 | [Trigger Make](plugins/TriggerMake/README.md) | Trigger | One-shot: Output ON for a set time when a trigger arrives |
 | [Recurring Trigger Generator](plugins/RecurringTriggerGenerator/README.md) | Trigger | Fires a trigger at a set interval while enabled |
 | [Debounce Filter](plugins/DebounceFilter/README.md) | Trigger | Removes chatter from a toggle input |
+| [SMPTE Cue Start](plugins/SMPTE_CueStart/README.md) | Timecode | Starts the LTC Generator from the time set for each trigger, with standby, go, pause, and stop |
+| [SMPTE Multi Time Trigger](plugins/SMPTE_MultiTimeTrigger/README.md) | Timecode | Fires a trigger once as the LTC time passes each target time |
+| [PreShow SMPTE Calculator](plugins/PreShow_SMPTE_Calculator/README.md) | Timecode | Calculates the LTC start time for a pre-show |
 | [Value Text Mapper](plugins/ValueTextMapper/README.md) | Text | Outputs the text of the first matching value in a table |
 | [Latest Text Forwarder](plugins/LatestTextForwarder/README.md) | Text | Forwards the latest of five text inputs to one output |
 | [Layer Controller](plugins/layer_controller/README.md) | UCI | Switches UCI layers like tabs |
@@ -55,9 +58,9 @@ Each plugin has its own folder under `plugins/` with a README (pins, properties,
 
 ## Roadmap
 
-This first release is the logging core and small building blocks.
+Available now: the logging core, small building blocks, and show timing with timecode.
 The plan is to grow toward show control, with every new plugin joining the same log:
-show timing with timecode, playback devices, and messaging between Cores.
+playback devices and messaging between Cores.
 No dates are set.
 
 ## Install
