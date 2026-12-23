@@ -4,6 +4,8 @@
 
 [English](README.md)
 
+![プラグインの画面](img/screen.png)
+
 ## 試し方
 
 1. Log Collector と Log Sender をデザインに置きます。配線は要りません。

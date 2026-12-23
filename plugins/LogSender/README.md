@@ -4,6 +4,8 @@ Sends your own messages to [Log Collector](../LogCollector/README.md) when a tri
 
 [日本語](README.ja.md)
 
+![Plugin screen](img/screen.png)
+
 ## Try it
 
 1. Place Log Collector and Log Sender in a design. No wiring is needed.
