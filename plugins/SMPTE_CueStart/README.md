@@ -27,6 +27,10 @@ Starts the LTC Generator from the time set for each trigger, with standby, go, p
 
 Operate the generator only from this plugin. It tracks the state from the commands it sent, so operating the generator directly makes the two disagree.
 
+Example with PreShow SMPTE Calculator and SMPTE Multi Time Trigger:
+
+![Wiring example](img/wiring.png)
+
 ## Properties
 
 | Name | Type | Default | Description |

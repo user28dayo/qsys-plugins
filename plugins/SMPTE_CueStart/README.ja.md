@@ -27,6 +27,10 @@
 
 LTC Generator は、この部品からだけ操作してください。この部品は自分が送った操作から状態を決めるので、直接操作すると実際の状態とずれます。
 
+PreShow SMPTE Calculator と SMPTE Multi Time Trigger も使う例:
+
+![配線の例](img/wiring.png)
+
 ## プロパティ
 
 | 名前 | 型 | 既定値 | 説明 |
